@@ -135,29 +135,28 @@ reopens the leftover-code gap.
 
 ---
 
-## In progress — nonce protocol (bootloader side)
+## Nonce protocol (bootloader side) — working on hardware (2026-11-23)
 
-Design: bootloader derives keys, listens on USART2 for a challenge, signs
-`measurement || nonce`, sends response, wipes secret key, jumps.
+Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[32] || sig[64]`,
+`sig = Ed25519(sk, measurement || nonce)`. 300 ms listen window (`ATTEST_WINDOW_MS`),
+~33 ms to sign. Host: `python_scripts/attest_verify.py`.
 
+- [x] Listen window; unattended boot costs 300 ms, then jumps
+- [x] Receive nonce, sign `measurement || nonce`, send response
+- [x] Wipe `secret_key`/`public_key`/measurement before jump
+- [x] Host verifier (Python `cryptography`), optional `--bin` measurement compare
+- [x] Key printing only under `DEBUG_PRINT_KEYS` (release builds in `bin/build/*`)
+- [x] Verified on board, SHA-256 and BLAKE2s: signature OK, measurement matches host hash of padded `firmware.bin`
+- [x] Replay with a different nonce rejected; truncated/garbage challenge -> no response, app boots; recovers afterwards
+- [x] BLAKE2s (unkeyed + keyed) matches `hashlib` on 152 vectors (host build of `blake2s-ref.c`)
 - [ ] Revert `SHARED` region from both linker scripts
-- [ ] Remove `secret_key` UART print and wipe-test block from `main.c`
-      (or wrap in `#ifdef DERIVE_DEBUG`)
-- [ ] Listen window on USART2 — gate on a byte already present or a GPIO
-      strap so an unattended boot doesn't wait
-- [ ] Receive nonce (fixed length, e.g. 32 bytes)
-- [ ] Sign `measurement || nonce` with `crypto_ed25519_sign`
-- [ ] Response: signature (64) + public_key (32) + measurement (32)
-- [ ] Wipe `secret_key` before jump
-- [ ] Host-side Python: send nonce, verify with `cryptography` library
-- [ ] **Nonce must be inside the signed message** — deterministic derivation
-      makes replay trivial otherwise
+- [ ] Rust verifier (Phase 4) replaces the Python one
 
 ---
 
 ## Phase 2 remaining
 
-- [ ] Verify BLAKE2s against `blake2s-kat.h` known-answer tests
+- [x] Verify BLAKE2s known-answer tests (host-side vs hashlib, 2026-11-23)
 - [ ] Zero derivation SRAM on entry as well as before jump (warm-reset remnants)
 - [ ] Verify-after-erase: read back wiped regions, confirm zero
 - [ ] Decide UDS size: 16 bytes (one OTP block) or 32 (two blocks). 128 bits

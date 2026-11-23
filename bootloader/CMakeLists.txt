@@ -80,6 +80,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/monocypher-ed25519.c
     Core/Src/monocypher.c
     Core/Src/keygen.c
+    Core/Src/attest.c
     Core/Src/utils.c
 )
 

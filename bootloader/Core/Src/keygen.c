@@ -1,6 +1,7 @@
 #include "keygen.h"
 
-void derive_alias_key(uint8_t *secret_key, uint8_t *public_key) {
+void derive_alias_key(uint8_t *secret_key, uint8_t *public_key,
+                      uint8_t *measurement_out) {
   // disable dma
   LL_AHB1_GRP1_DisableClock(LL_AHB1_GRP1_PERIPH_DMA1);
   LL_AHB1_GRP1_DisableClock(LL_AHB1_GRP1_PERIPH_DMA2);
@@ -22,6 +23,11 @@ void derive_alias_key(uint8_t *secret_key, uint8_t *public_key) {
          sizeof(firmware_measurement));
 
   clear_key(uds, sizeof(uds));
+
+  // hand the measurement to the caller (it is public, but the caller wipes it)
+  for (int i = 0; i < MEASURE_DIGEST_SIZE; ++i) {
+    measurement_out[i] = firmware_measurement[i];
+  }
   clear_key(firmware_measurement, sizeof(firmware_measurement));
 
   // ed25519 keypair gen — wipes cdi as a side effect

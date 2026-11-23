@@ -1,4 +1,5 @@
 #include "transmit.h"
+#include "stm32f4xx.h" // DWT / CoreDebug
 
 void UART_Send_Char(USART_TypeDef *USARTx, uint8_t data) {
   while (!LL_USART_IsActiveFlag_TXE(USARTx)) {
@@ -44,4 +45,30 @@ void UART_Send_Dec(USART_TypeDef *USARTx, uint32_t value) {
 
   UART_Send_String(USARTx, &buf[i]);
   UART_Send_String(USARTx, "\r\n");
+}
+
+void UART_Send_Bytes(USART_TypeDef *USARTx, const uint8_t *buf, size_t len) {
+  for (size_t i = 0; i < len; ++i) {
+    UART_Send_Char(USARTx, buf[i]);
+  }
+  while (!LL_USART_IsActiveFlag_TC(USARTx)) {
+  }
+}
+
+int UART_Recv_Byte_Timeout(USART_TypeDef *USARTx, uint8_t *out,
+                           uint32_t timeout_cycles) {
+  uint32_t start = DWT->CYCCNT;
+  while ((uint32_t)(DWT->CYCCNT - start) < timeout_cycles) {
+    if (LL_USART_IsActiveFlag_ORE(USARTx) || LL_USART_IsActiveFlag_FE(USARTx) ||
+        LL_USART_IsActiveFlag_NE(USARTx)) {
+      // F4: error flags clear by reading SR (done above) then DR
+      (void)LL_USART_ReceiveData8(USARTx);
+      continue;
+    }
+    if (LL_USART_IsActiveFlag_RXNE(USARTx)) {
+      *out = LL_USART_ReceiveData8(USARTx);
+      return 1;
+    }
+  }
+  return 0;
 }

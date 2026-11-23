@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "attest.h"
 #include "blake2.h"
 #include "boot.h"
 #include "keygen.h"
@@ -116,7 +117,8 @@ int main(void) {
   uint32_t start = DWT->CYCCNT;
 #endif
 
-  derive_alias_key(secret_key, public_key);
+  uint8_t measurement[MEASURE_DIGEST_SIZE];
+  derive_alias_key(secret_key, public_key, measurement);
 
 #ifdef DEBUG_PRINT_KEYS
 
@@ -135,8 +137,12 @@ int main(void) {
   UART_Send_Hex(USART2, secret_key, 64);
 #endif
 
+  // nonce challenge/response, then destroy the key before the app runs
+  (void)attest_respond(secret_key, public_key, measurement);
+
   clear_key(public_key, sizeof(public_key));
   clear_key(secret_key, sizeof(secret_key));
+  clear_key(measurement, sizeof(measurement));
 
 #ifdef DEBUG_PRINT_KEYS
   UART_Send_String(USART2, "cleared public_key: ");
