@@ -172,11 +172,12 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
 
 ## Phase 3 — Build pipeline
 
-- [ ] **Measurement descriptor tool** — host-side, reads `firmware.bin`, pads
+- [x] **Measurement descriptor tool** (`python_scripts/measure_descriptor.py`, 2026-11-23) —
+      emits both digests + device pubkey; `--device` cross-checks a live board. Original spec: host-side, reads `firmware.bin`, pads
       to slot size with `0xFF`, hashes exactly as the bootloader does, emits
       in-toto subject JSON. Validate: output must match device's printed
       digest. **This is the original engineering contribution.**
-- [ ] Emit both digests as subjects on one in-toto Statement:
+- [x] (done in the tool above) Emit both digests as subjects on one in-toto Statement:
       `firmware.bin` (build output) and `boot-measurement` (bootloader-style).
       If BLAKE2s is adopted, add it as a second algorithm in the digest set.
 - [ ] Containerize the build, pin by digest

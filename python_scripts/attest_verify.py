@@ -49,6 +49,34 @@ def wait_for(ser: serial.Serial, token: bytes, timeout: float):
     return None
 
 
+def challenge(port: str, baud: int = 115200, timeout: float = 15.0):
+    """Run one challenge/response. Returns (measurement, pubkey, nonce) after the
+    signature has been verified; raises RuntimeError / InvalidSignature otherwise."""
+    nonce = os.urandom(32)
+    with serial.Serial(port, baud, timeout=0.05) as ser:
+        ser.reset_input_buffer()
+        print("waiting for bootloader prompt — press RESET on the board...")
+        if wait_for(ser, PROMPT, timeout) is None:
+            raise RuntimeError("no 'ATT?' prompt (bootloader not reached, or window missed)")
+        ser.write(b"C" + nonce)
+        ser.flush()
+        ser.timeout = 1.0
+        body = wait_for(ser, RESP_MAGIC, 2.0)
+        if body is None:
+            raise RuntimeError("no response frame after challenge")
+        while len(body) < 128:
+            more = ser.read(128 - len(body))
+            if not more:
+                break
+            body += more
+        body = body[:128]
+    if len(body) != 128:
+        raise RuntimeError(f"short response ({len(body)}/128 bytes)")
+    measurement, pub, sig = body[:32], body[32:64], body[64:]
+    Ed25519PublicKey.from_public_bytes(pub).verify(sig, measurement + nonce)
+    return measurement, pub, nonce
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("port")
@@ -59,38 +87,14 @@ def main() -> int:
     ap.add_argument("--hash", choices=["sha256", "blake2s"], default="sha256")
     args = ap.parse_args()
 
-    nonce = os.urandom(32)
-    with serial.Serial(args.port, args.baud, timeout=0.05) as ser:
-        ser.reset_input_buffer()
-        print("waiting for bootloader prompt — press RESET on the board...")
-        if wait_for(ser, PROMPT, args.timeout) is None:
-            print("FAIL: no 'ATT?' prompt (bootloader not reached, or window missed)")
-            return 2
-        ser.write(b"C" + nonce)
-        ser.flush()
-
-        ser.timeout = 1.0
-        body = wait_for(ser, RESP_MAGIC, 2.0)
-        if body is None:
-            print("FAIL: no response frame after challenge")
-            return 2
-        while len(body) < 128:
-            more = ser.read(128 - len(body))
-            if not more:
-                break
-            body += more
-        body = body[:128]
-
-    if len(body) != 128:
-        print(f"FAIL: short response ({len(body)}/128 bytes)")
-        return 2
-    measurement, pub, sig = body[:32], body[32:64], body[64:]
-
     try:
-        Ed25519PublicKey.from_public_bytes(pub).verify(sig, measurement + nonce)
+        measurement, pub, nonce = challenge(args.port, args.baud, args.timeout)
     except InvalidSignature:
         print("FAIL: signature invalid for this nonce")
         return 1
+    except RuntimeError as e:
+        print("FAIL:", e)
+        return 2
 
     print("signature OK (nonce fresh, bound to measurement)")
     print("measurement :", measurement.hex())
