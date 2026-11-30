@@ -81,6 +81,22 @@ above:
 - A truncated or garbage challenge produced no response, the app booted
   normally, and the next valid challenge worked.
 
+### Different firmware, different key
+
+The same SHA-256 bootloader was then run against a modified build of the app
+(3,248 bytes, flashed to `0x08008000`). The device reported a new measurement
+and a new key, and the host's hash of the new `firmware.bin` matched it.
+
+| App | Measurement | Device public key |
+| --- | --- | --- |
+| Original | `aba5da1eed392035f8d1300b4bbf27043ceb211ab7cc3fcaf305ff7cd1ba53af` | `3238e88f0c374df74f993bed45426f0da487531feced92143096297828476f8a` |
+| Modified | `bb5a5b0562e4d2a16aa921b7017fdc41dc6d3ff9d893b142fb2ccedb95f40449` | `a39b7652da75f14aac85231a7adf8ad77836265865822cac99a5b21ac9452791` |
+
+Before the modified app was flashed, the verifier was run against the new
+`firmware.bin` while the board still held the original app. It reported
+`MISMATCH`, which is the intended result: the device reports what it runs, not
+what is on the host's disk.
+
 ## What this shows
 
 - The device reports, in a form a third party can verify, which bytes it is about
@@ -89,15 +105,17 @@ above:
   This is the link a provenance statement needs: the build output and the device
   report can be tied together by digest.
 - Both measurement primitives work end to end behind the same interface.
+- Changing the app changes the measurement and the derived key. The same
+  bootloader and the same UDS produce a different key for different firmware.
 
 ## What this does not show
 
 - **The device key is not yet a real identity.** The OTP UDS is still the
   all-`0xFF` placeholder, so anyone can compute the key for a given firmware.
   A real UDS must be burned before the key identifies a specific device.
-- The two public keys differ because the measurement and the key-derivation
-  function both differ between builds. Showing that changing firmware changes
-  the key needs a separate run with a modified app.
+- The SHA-256 and BLAKE2s keys differ because the measurement and the
+  key-derivation function both differ between builds, so they are not
+  comparable. The key-change result above holds the bootloader fixed.
 - Attestation reports the state measured at boot, not what is running now.
 - The chain stops at the measurement. Linking it to a source commit through
   in-toto, SLSA and gittuf is not built yet.
@@ -118,10 +136,8 @@ Close any serial terminal first; only one program can hold the port.
 
 ## Next steps
 
-1. Tamper test: flip one byte in the app, reflash, and confirm a measurement
-   mismatch and a different device key.
-2. Phase 2 hardening: zero derivation SRAM on entry, verify-after-erase, write
+1. Phase 2 hardening: zero derivation SRAM on entry, verify-after-erase, write
    protection on sectors 0–1, then burn the real UDS last.
-3. Phase 3 pipeline: containerized build, gittuf gate, SLSA provenance, device
+2. Phase 3 pipeline: containerized build, gittuf gate, SLSA provenance, device
    public key in the provenance.
-4. Phase 4: Rust verifier that replaces the Python script.
+3. Phase 4: Rust verifier that replaces the Python script.

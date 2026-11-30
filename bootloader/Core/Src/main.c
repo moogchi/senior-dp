@@ -28,6 +28,7 @@
 #include "sha256.h"
 #include "stm32f4xx_ll_bus.h"
 #include "transmit.h"
+#include "utils.h"
 #include <stdint.h>
 
 /* USER CODE END Includes */
@@ -98,6 +99,10 @@ int main(void) {
 
   /* USER CODE BEGIN SysInit */
 
+  // clear warm-reset remnants (previous boot's stack frames) now that the
+  // clock is up; no verify here, the exit scrub below is the checked one
+  scrub_free_sram(0);
+
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -150,6 +155,21 @@ int main(void) {
   UART_Send_String(USART2, "cleared secret_key: ");
   UART_Send_Hex(USART2, secret_key, 64);
 #endif
+
+#if WIPE_SELFTEST == 1
+  secret_key[0] = 1; // self-test: the buffer check below must trip
+#endif
+
+  // verify-after-erase: key buffers read back as zero, and every SRAM word
+  // below the live stack (derive/sign frames) is zero. Fail closed.
+  if (!buf_is_zero(secret_key, sizeof(secret_key)) ||
+      !buf_is_zero(public_key, sizeof(public_key)) ||
+      !buf_is_zero(measurement, sizeof(measurement)) || !scrub_free_sram(1)) {
+    UART_Send_String(USART2, "WIPE FAIL\r\n");
+    __disable_irq();
+    while (1) {
+    }
+  }
 
   jump_to_app(APP_BASE);
   /* USER CODE END 2 */

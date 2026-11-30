@@ -7,11 +7,18 @@ void derive_alias_key(uint8_t *secret_key, uint8_t *public_key,
   LL_AHB1_GRP1_DisableClock(LL_AHB1_GRP1_PERIPH_DMA2);
 
   // read uds from otp
-  const uint8_t *otp = (const uint8_t *)OTP_BASE;
   uint8_t uds[32] = {0};
+#if defined(USE_OTP_UDS) && USE_OTP_UDS
+  const uint8_t *otp = (const uint8_t *)OTP_BASE;
   for (int i = 0; i < 32; ++i) {
     uds[i] = otp[i];
   }
+#else
+  // placeholder: identical to unburned OTP, so dev keys stay reproducible
+  for (int i = 0; i < 32; ++i) {
+    uds[i] = 0xFF;
+  }
+#endif
 
   // measure the firmware
   uint8_t firmware_measurement[MEASURE_DIGEST_SIZE];

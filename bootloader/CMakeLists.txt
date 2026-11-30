@@ -39,6 +39,8 @@ add_executable(${CMAKE_PROJECT_NAME})
 
 option(USE_BLAKE2S "Use BLAKE2s instead of SHA-256 for measurement" OFF)
 option(DEBUG_PRINT_KEYS "Print derived keys over UART (INSECURE, debug only)" OFF)
+option(USE_OTP_UDS "Read the UDS from OTP (OFF = all-0xFF placeholder, same as unburned OTP)" ON)
+set(WIPE_SELFTEST 0 CACHE STRING "Fault-injection self-test: 0=off, 1=dirty key buffer, 2=dirty scrubbed SRAM. Expect 'WIPE FAIL'.")
 
 if(DEBUG_PRINT_KEYS)
     message(WARNING "DEBUG_PRINT_KEYS=ON: key material will be printed over UART. Do not use for release builds.")
@@ -93,6 +95,8 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     $<$<BOOL:${DEBUG_PRINT_KEYS}>:DEBUG_PRINT_KEYS>
+    USE_OTP_UDS=$<BOOL:${USE_OTP_UDS}>
+    WIPE_SELFTEST=${WIPE_SELFTEST}
 )
 
 # Remove wrong libob.a library dependency when using cpp files
