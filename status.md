@@ -8,7 +8,7 @@ satisfied repository policy.
 
 **Platform:** Nucleo-F411RE (STM32F411RETx) — Cortex-M4, 512 KB flash, 128 KB
 SRAM, no TrustZone, no TRNG, no crypto accelerator, 16 lockable OTP blocks of
-16 bytes.
+32 bytes.
 
 **Scope choice:** Non-TrustZone MCUs. Targets the deployed brownfield of
 pre-Armv8-M parts with no attestation story, rather than parts where ARM already
@@ -159,8 +159,9 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
 - [x] Verify BLAKE2s known-answer tests (host-side vs hashlib, 2026-11-23)
 - [ ] Zero derivation SRAM on entry as well as before jump (warm-reset remnants)
 - [ ] Verify-after-erase: read back wiped regions, confirm zero
-- [ ] Decide UDS size: 16 bytes (one OTP block) or 32 (two blocks). 128 bits
-      is sufficient; one block is simpler to provision.
+- [x] UDS size: 32 bytes = exactly one OTP block (F4 OTP is 16 blocks of
+      32 bytes plus 16 lock bytes; one lock byte per block at `0x1FFF7A00`).
+      Block 0 at `0x1FFF7800`, which is what `keygen.c` reads (2026-11-30).
 - [ ] `#ifdef USE_OTP_UDS` / placeholder switch (currently reads OTP directly,
       which is all `0xFF` — effectively a known placeholder)
 - [ ] **Burn real UDS** (`openssl rand`) into OTP — last step. Any OTP write
