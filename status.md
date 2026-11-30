@@ -128,8 +128,8 @@ reopens the leftover-code gap.
 - [x] **Asymmetric (Ed25519), not symmetric.** A MAC would require the verifier
       to share the device secret — removes third-party verifiability and
       prevents publishing the device identity in supply chain metadata.
-- [x] **No `SHARED` linker region.** Was added for app-side key handoff; now
-      unnecessary. Revert it in both linker scripts.
+- [x] **No `SHARED` linker region.** Was added for app-side key handoff; no
+      longer used. Confirmed absent from both linker scripts (2026-11-30).
 - [x] **The system proves provenance, not benignity.** Malicious code that
       passes review produces a valid attestation. Out of scope by design.
 
@@ -149,7 +149,7 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
 - [x] Verified on board, SHA-256 and BLAKE2s: signature OK, measurement matches host hash of padded `firmware.bin`
 - [x] Replay with a different nonce rejected; truncated/garbage challenge -> no response, app boots; recovers afterwards
 - [x] BLAKE2s (unkeyed + keyed) matches `hashlib` on 152 vectors (host build of `blake2s-ref.c`)
-- [ ] Revert `SHARED` region from both linker scripts
+- [x] `SHARED` region — confirmed absent from both linker scripts (2026-11-30)
 - [ ] Rust verifier (Phase 4) replaces the Python one
 
 ---
@@ -179,7 +179,8 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
       digest. **This is the original engineering contribution.**
 - [x] (done in the tool above) Emit both digests as subjects on one in-toto Statement:
       `firmware.bin` (build output) and `boot-measurement` (bootloader-style).
-      If BLAKE2s is adopted, add it as a second algorithm in the digest set.
+      Both SHA-256 and BLAKE2s are supported (decided 2026-11-30); a verifier may
+      match on either digest.
 - [ ] Containerize the build, pin by digest
 - [ ] gittuf verification as a pre-build CI gate
 - [ ] Wrap the gittuf verification result as a signed in-toto predicate
@@ -292,8 +293,10 @@ Attacks must target the **architecture**, not the prototype's shortcuts.
 
 ## Open decisions
 
-- [ ] SHA-256 vs BLAKE2s — have the data; need Campisi's input on startup time
-      and Cappos's input on whether dual-digest is acceptable
+- [x] SHA-256 vs BLAKE2s — **decided 2026-11-30: support both.** Two build
+      variants (`bin/*/sha`, `bin/*/blake2`); in-toto subjects carry both
+      digests and the verifier may match on either. (Campisi's startup-time
+      answer still informs which variant a deployment would choose.)
 - [ ] Does the verifier fetch the gittuf attestation live, or bundled?
 - [ ] DeviceID key (UDS-only, firmware-independent) — needed for device-binding
       encryption idea; otherwise skip
@@ -312,14 +315,14 @@ Attacks must target the **architecture**, not the prototype's shortcuts.
 
 ## Pending communications
 
-- [ ] Meeting with Cappos + Patrick — supposed to happen at end of a gittuf
-      meeting; never scheduled. **Chase this.**
+- [x] ~~Meeting with Cappos + Patrick~~ — dropped; the gittuf meeting no longer
+      exists (2026-11-30). Ask Patrick/Cappos async if still needed.
 - [ ] Prof. Campisi — email sent re: startup-time requirements
 - [ ] Questions for Patrick: does gittuf emit machine-readable verification
       output wrappable as an in-toto predicate? How much GitHub metadata
       ingestion works today?
 - [ ] Questions for Cappos: working demo or publishable? Non-TrustZone scope
-      right? Dual-digest acceptable?
+      right?
 
 ---
 
