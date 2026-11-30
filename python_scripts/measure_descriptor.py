@@ -25,14 +25,17 @@ PREDICATE_TYPE = "https://example.com/boot-measurement/v0"  # placeholder until 
 
 
 def padded(path: str) -> bytes:
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     if len(data) > APP_SLOT_LEN:
         sys.exit(f"{path} is {len(data)} B, larger than the {APP_SLOT_LEN} B app slot")
     return data + b"\xff" * (APP_SLOT_LEN - len(data))
 
 
-def build_statement(path: str, device_pub: bytes | None = None) -> dict:
-    raw = open(path, "rb").read()
+def build_statement(path: str, device_pub: bytes | None = None,
+                    source: dict | None = None) -> dict:
+    with open(path, "rb") as f:
+        raw = f.read()
     slot = padded(path)
     predicate = {
         "slotBase": f"0x{APP_SLOT_BASE:08X}",
@@ -42,6 +45,9 @@ def build_statement(path: str, device_pub: bytes | None = None) -> dict:
     }
     if device_pub is not None:
         predicate["devicePublicKey"] = {"ed25519": device_pub.hex()}
+    if source is not None:
+        # builder-asserted: the commit this image claims to be built from
+        predicate["source"] = source
     return {
         "_type": STATEMENT_TYPE,
         "subject": [
@@ -64,7 +70,23 @@ def main() -> int:
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--hash", choices=["sha256", "blake2s"], default="sha256",
                     help="measurement primitive the bootloader was built with")
+    ap.add_argument("--clean-paths", nargs="+", default=["firmware", "bootloader"],
+                    help="paths that must be clean in --source-repo (default: firmware bootloader)")
+    ap.add_argument("--source-repo", help="git repo the image was built from; records "
+                    "its HEAD commit (refuses if firmware/ or bootloader/ are dirty)")
     args = ap.parse_args()
+
+    source = None
+    if args.source_repo:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import gittuf_attest
+        try:
+            source = gittuf_attest.source_info(
+                args.source_repo, "HEAD", clean_paths=tuple(args.clean_paths))
+        except gittuf_attest.AttestError as e:
+            print("FAIL: source:", e, file=sys.stderr)
+            return 1
+        print(f"source: {source['uri']} @ {source['digest']['gitCommit']}", file=sys.stderr)
 
     pub = None
     if args.device:
@@ -76,7 +98,7 @@ def main() -> int:
         except (RuntimeError, InvalidSignature) as e:
             print("FAIL: attestation:", e or "invalid signature", file=sys.stderr)
             return 2
-        stmt = build_statement(args.bin, pub)
+        stmt = build_statement(args.bin, pub, source)
         expected = next(s for s in stmt["subject"] if s["name"] == "boot-measurement")["digest"][args.hash]
         if measurement.hex() != expected:
             print(f"FAIL: device measured {measurement.hex()}\n      descriptor says {expected}",
@@ -85,7 +107,7 @@ def main() -> int:
         print(f"device measurement matches descriptor ({args.hash}); key {pub.hex()}",
               file=sys.stderr)
     else:
-        stmt = build_statement(args.bin)
+        stmt = build_statement(args.bin, source=source)
 
     out = json.dumps(stmt, indent=2) + "\n"
     if args.output:

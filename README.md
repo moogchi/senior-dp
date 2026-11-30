@@ -190,7 +190,7 @@ Whack-a-mole; no single fix. Timebox it — partial results are still a finding 
 
 **Properties worth claiming, not apologising for:**
 
-- UDS lives in **locked OTP**, not write-protected flash — extractable only by physical attack on the die
+- UDS lives in **locked OTP**, not write-protected flash — it cannot be rewritten after the lock, but is readable over SWD unless read-out protection is enabled; physical attacks are out of scope
 - **Internal flash means no probeable memory bus.** No external address or data lines to tap, unlike designs with external QSPI flash
 - Porting to a part with a factory-fused UDS is a **substitution, not a redesign**
 

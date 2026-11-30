@@ -97,6 +97,20 @@ Before the modified app was flashed, the verifier was run against the new
 `MISMATCH`, which is the intended result: the device reports what it runs, not
 what is on the host's disk.
 
+### Real UDS provisioned
+
+A random 32-byte UDS was written to OTP block 0 (`0x1FFF7800`), read back and
+compared, and the block was then locked. The same bootloader and the same app
+produce a different device key.
+
+| UDS | Measurement | Device public key |
+| --- | --- | --- |
+| Placeholder (`0xFF`, unburned) | `bb5a5b0562e4d2a16aa921b7017fdc41dc6d3ff9d893b142fb2ccedb95f40449` | `a39b7652da75f14aac85231a7adf8ad77836265865822cac99a5b21ac9452791` |
+| Real, block 0 locked | `bb5a5b0562e4d2a16aa921b7017fdc41dc6d3ff9d893b142fb2ccedb95f40449` | `65d2c86a542be5ea9414e85e1850cd4ebcac28ec53ad7314918c51be88ecc3c2` |
+
+The measurement is unchanged, so the key now depends on the device secret as
+well as the firmware. Attestation was rechecked after the lock with the same key.
+
 ## What this shows
 
 - The device reports, in a form a third party can verify, which bytes it is about
@@ -110,9 +124,12 @@ what is on the host's disk.
 
 ## What this does not show
 
-- **The device key is not yet a real identity.** The OTP UDS is still the
-  all-`0xFF` placeholder, so anyone can compute the key for a given firmware.
-  A real UDS must be burned before the key identifies a specific device.
+- **Keys in the first two tables used the placeholder UDS** (all `0xFF`,
+  unburned OTP), so anyone could compute them. The real-UDS result is in its
+  own section above; reproduce the placeholder numbers with
+  `-DUSE_OTP_UDS=OFF`.
+- **The UDS is readable over SWD** while read-out protection is Level 0. The
+  lock stops rewriting, not reading. Physical attacks are out of scope.
 - The SHA-256 and BLAKE2s keys differ because the measurement and the
   key-derivation function both differ between builds, so they are not
   comparable. The key-change result above holds the bootloader fixed.
@@ -136,8 +153,8 @@ Close any serial terminal first; only one program can hold the port.
 
 ## Next steps
 
-1. Phase 2 hardening: zero derivation SRAM on entry, verify-after-erase, write
-   protection on sectors 0–1, then burn the real UDS last.
+1. Phase 2 remainder: write protection on sectors 0–1 and a decision on
+   read-out protection.
 2. Phase 3 pipeline: containerized build, gittuf gate, SLSA provenance, device
    public key in the provenance.
 3. Phase 4: Rust verifier that replaces the Python script.

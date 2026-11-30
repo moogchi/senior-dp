@@ -157,15 +157,26 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
 ## Phase 2 remaining
 
 - [x] Verify BLAKE2s known-answer tests (host-side vs hashlib, 2026-11-23)
-- [ ] Zero derivation SRAM on entry as well as before jump (warm-reset remnants)
-- [ ] Verify-after-erase: read back wiped regions, confirm zero
+- [x] Zero derivation SRAM on entry as well as before jump (warm-reset remnants)
+      (`scrub_free_sram`, 2026-11-30)
+- [x] Verify-after-erase: key buffers and scrubbed SRAM read back as zero;
+      fails closed with `WIPE FAIL`. Fault-injection builds `-DWIPE_SELFTEST=1`
+      (dirty key buffer) and `=2` (dirty SRAM) both halted with `WIPE FAIL`
+      on hardware (2026-11-30)
 - [x] UDS size: 32 bytes = exactly one OTP block (F4 OTP is 16 blocks of
       32 bytes plus 16 lock bytes; one lock byte per block at `0x1FFF7A00`).
       Block 0 at `0x1FFF7800`, which is what `keygen.c` reads (2026-11-30).
-- [ ] `#ifdef USE_OTP_UDS` / placeholder switch (currently reads OTP directly,
-      which is all `0xFF` — effectively a known placeholder)
-- [ ] **Burn real UDS** (`openssl rand`) into OTP — last step. Any OTP write
-      is permanent, lock or no lock. Develop with placeholder, burn once.
+- [x] `USE_OTP_UDS` CMake option (default ON). OFF = all-`0xFF` placeholder,
+      identical to unburned OTP, so placeholder-era results stay reproducible
+- [x] **Real UDS burned** into OTP block 0 (`0x1FFF7800`, 32 bytes, random),
+      read back and compared, attestation verified with the new key
+      (2026-11-30). **Block 0 locked** (lock byte 0 at `0x1FFF7A00` = `0x00`,
+      other lock bytes untouched); attestation unchanged after lock. Device key
+      changed `a39b7652…2791` (placeholder) -> `65d2c86a…c3c2` (real UDS), same
+      bootloader and app.
+- [ ] Read-out protection: with RDP Level 0 the UDS is readable over SWD.
+      Decide on Level 1 (reversible, but breaks debugging) and check its
+      behaviour on the F411 before claiming otherwise.
 - [ ] WRP on sectors 0–1; verify a write is rejected
 - [ ] **Never set RDP Level 2.** Irreversible, kills SWD.
 
@@ -187,6 +198,34 @@ Wire format: `ATT?` -> `'C' || nonce[32]` -> `ATTR || measurement[32] || pubkey[
 - [ ] Wrap the gittuf verification result as a signed in-toto predicate
 - [ ] Emit SLSA provenance via Witness
 - [ ] Include device public key in provenance (enables device-binding check)
+
+---
+
+## Strict chain demo (Python, 2026-11-30)
+
+`sign_statement.py` wraps the Statement in a DSSE envelope signed by a builder
+Ed25519 key; `verify_chain.py` challenges the live device and fails closed
+unless every check passes (trusted builder signature, predicateType, device
+signature over a fresh nonce, `boot-measurement` subject == device measurement,
+device key == key named in the Statement, optional local recompute from
+`firmware.bin`). It prints what is NOT verified (gittuf, SLSA, reproducible
+build). `test_chain.py`: 18 offline tests, including tampered payload,
+untrusted builder, keyid spoof, wrong firmware, wrong device key, unbound
+Statement, modified local binary — all rejected.
+
+- [x] Demo run on the board 2026-11-30: all 7 checks PASS, VERIFIED, with the
+      real-UDS device key `65d2c86a…c3c2` bound in the Statement.
+- [x] gittuf link (offline-tested, 33 tests): `gittuf_attest.py` runs
+      `gittuf verify-ref` (no machine-readable output exists, so it wraps the
+      exit code), refuses on failure or if the ref moves, signs a Statement with
+      a separate policy-verifier key. The builder Statement gains
+      `predicate.source` (commit, refuses a dirty firmware/ or bootloader/ tree).
+      `verify_chain.py --policy-envelope ...` checks 8-10: trusted verifier key,
+      passing verify-ref for the expected ref, builder commit == verified commit.
+- [ ] Set up gittuf on this repo and run the linked demo on the board
+- [ ] Rust port of `verify_chain.py`
+- Caveats the verifier prints: source commit is builder-asserted until builds
+  are reproducible (Phase 5); gittuf result is attested by the verifier key.
 
 ---
 
@@ -255,7 +294,8 @@ Timebox it. Partial results are a finding.
 
 ### Properties worth claiming
 
-- UDS in **locked OTP** — extractable only by physical attack on the die
+- UDS in **locked OTP** — cannot be rewritten after the lock; readable over
+  SWD unless read-out protection is enabled (RDP Level 0 today, see Phase 2)
 - **Internal flash, no probeable memory bus**
 - **Bootloader is a drop-in module** — firmware never modified
 - **No secret survives into application execution**
