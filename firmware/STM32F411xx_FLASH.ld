@@ -56,7 +56,8 @@ ENTRY(Reset_Handler)
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 128K
-FLASH (rx)      : ORIGIN = 0x8008000, LENGTH = 480K
+/* 480K slot minus the 64-byte secure-boot signature trailer at 0x0807FFC0 */
+FLASH (rx)      : ORIGIN = 0x8008000, LENGTH = 480K - 64
 }
 
 /* Highest address of the user mode stack */

@@ -24,14 +24,15 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 PROMPT = b"ATT?"
 RESP_MAGIC = b"ATTR"
-APP_SLOT_LEN = 491520  # 480 KB, 0xFF padded — matches APP_MEASURE_LEN
+APP_MEASURE_LEN = 491520 - 64  # slot minus secure-boot trailer, 0xFF padded — matches boot.h
 
 
 def expected_measurement(path: str, algo: str) -> bytes:
     data = open(path, "rb").read()
-    if len(data) > APP_SLOT_LEN:
-        sys.exit(f"{path} is {len(data)} B, larger than the {APP_SLOT_LEN} B app slot")
-    data += b"\xff" * (APP_SLOT_LEN - len(data))
+    if len(data) > APP_MEASURE_LEN:
+        sys.exit(f"{path} is {len(data)} B, larger than the {APP_MEASURE_LEN} B measured region "
+                 "(pass the unsigned firmware.bin)")
+    data += b"\xff" * (APP_MEASURE_LEN - len(data))
     if algo == "sha256":
         return hashlib.sha256(data).digest()
     return hashlib.blake2s(data).digest()  # unkeyed, 32 B — matches measure_blake2s.c

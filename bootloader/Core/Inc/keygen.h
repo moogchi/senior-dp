@@ -10,9 +10,9 @@
 #include "transmit.h"
 #include "utils.h"
 
-// measurement_out receives the firmware measurement (MEASURE_DIGEST_SIZE bytes)
-// so it can be signed in the attestation response. Caller must wipe it.
+// Derive the device (alias) key pair from the OTP UDS and a firmware
+// measurement the caller already computed (and, with SECURE_BOOT, verified).
 void derive_alias_key(uint8_t *secret_key, uint8_t *public_key,
-                      uint8_t *measurement_out);
+                      const uint8_t measurement[MEASURE_DIGEST_SIZE]);
 
 #endif

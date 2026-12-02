@@ -3,7 +3,8 @@
 
 Subjects:
   firmware.bin      sha256 of the raw build output (what a build system/Witness sees)
-  boot-measurement  digests of the image padded with 0xFF to the 480 KB app slot,
+  boot-measurement  digests of the image padded with 0xFF to the measured region
+                    (480 KB slot minus the 64-byte secure-boot signature trailer),
                     exactly what the bootloader hashes (sha256 and blake2s)
 
 Usage:
@@ -18,7 +19,9 @@ import json
 import os
 import sys
 
-APP_SLOT_LEN = 491520  # 480 KB; must match APP_MEASURE_LEN in the bootloader
+APP_SLOT_LEN = 491520  # 480 KB app slot
+SIG_LEN = 64           # secure-boot signature trailer at the end of the slot
+APP_MEASURE_LEN = APP_SLOT_LEN - SIG_LEN  # must match APP_MEASURE_LEN in boot.h
 APP_SLOT_BASE = 0x08008000
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 PREDICATE_TYPE = "https://example.com/boot-measurement/v0"  # placeholder until named
@@ -27,9 +30,10 @@ PREDICATE_TYPE = "https://example.com/boot-measurement/v0"  # placeholder until 
 def padded(path: str) -> bytes:
     with open(path, "rb") as f:
         data = f.read()
-    if len(data) > APP_SLOT_LEN:
-        sys.exit(f"{path} is {len(data)} B, larger than the {APP_SLOT_LEN} B app slot")
-    return data + b"\xff" * (APP_SLOT_LEN - len(data))
+    if len(data) > APP_MEASURE_LEN:
+        sys.exit(f"{path} is {len(data)} B, larger than the {APP_MEASURE_LEN} B measured region "
+                 "(pass the unsigned firmware.bin, not firmware.signed.bin)")
+    return data + b"\xff" * (APP_MEASURE_LEN - len(data))
 
 
 def build_statement(path: str, device_pub: bytes | None = None,
@@ -40,6 +44,7 @@ def build_statement(path: str, device_pub: bytes | None = None,
     predicate = {
         "slotBase": f"0x{APP_SLOT_BASE:08X}",
         "slotLength": APP_SLOT_LEN,
+        "measuredLength": APP_MEASURE_LEN,
         "padding": "0xFF",
         "imageLength": len(raw),
     }

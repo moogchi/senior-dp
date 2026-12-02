@@ -1,7 +1,7 @@
 #include "keygen.h"
 
 void derive_alias_key(uint8_t *secret_key, uint8_t *public_key,
-                      uint8_t *measurement_out) {
+                      const uint8_t measurement[MEASURE_DIGEST_SIZE]) {
   // disable dma
   LL_AHB1_GRP1_DisableClock(LL_AHB1_GRP1_PERIPH_DMA1);
   LL_AHB1_GRP1_DisableClock(LL_AHB1_GRP1_PERIPH_DMA2);
@@ -20,22 +20,11 @@ void derive_alias_key(uint8_t *secret_key, uint8_t *public_key,
   }
 #endif
 
-  // measure the firmware
-  uint8_t firmware_measurement[MEASURE_DIGEST_SIZE];
-  measure(firmware_measurement, (const uint8_t *)APP_BASE, APP_MEASURE_LEN);
-
   // derive cdi
   uint8_t cdi[MEASURE_DIGEST_SIZE];
-  derive(cdi, uds, sizeof(uds), firmware_measurement,
-         sizeof(firmware_measurement));
+  derive(cdi, uds, sizeof(uds), measurement, MEASURE_DIGEST_SIZE);
 
   clear_key(uds, sizeof(uds));
-
-  // hand the measurement to the caller (it is public, but the caller wipes it)
-  for (int i = 0; i < MEASURE_DIGEST_SIZE; ++i) {
-    measurement_out[i] = firmware_measurement[i];
-  }
-  clear_key(firmware_measurement, sizeof(firmware_measurement));
 
   // ed25519 keypair gen — wipes cdi as a side effect
   crypto_ed25519_key_pair(secret_key, public_key, cdi);

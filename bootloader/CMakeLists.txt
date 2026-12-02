@@ -40,6 +40,8 @@ add_executable(${CMAKE_PROJECT_NAME})
 option(USE_BLAKE2S "Use BLAKE2s instead of SHA-256 for measurement" OFF)
 option(DEBUG_PRINT_KEYS "Print derived keys over UART (INSECURE, debug only)" OFF)
 option(USE_OTP_UDS "Read the UDS from OTP (OFF = all-0xFF placeholder, same as unburned OTP)" ON)
+option(SECURE_BOOT "Refuse to boot an app without a valid builder signature" OFF)
+set(BOOT_PUBKEY_FILE "" CACHE FILEPATH "Hex Ed25519 public key trusted by secure boot (e.g. builder.pub)")
 set(WIPE_SELFTEST 0 CACHE STRING "Fault-injection self-test: 0=off, 1=dirty key buffer, 2=dirty scrubbed SRAM. Expect 'WIPE FAIL'.")
 
 if(DEBUG_PRINT_KEYS)
@@ -83,6 +85,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/monocypher.c
     Core/Src/keygen.c
     Core/Src/attest.c
+    Core/Src/secureboot.c
     Core/Src/utils.c
 )
 
@@ -97,7 +100,27 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     $<$<BOOL:${DEBUG_PRINT_KEYS}>:DEBUG_PRINT_KEYS>
     USE_OTP_UDS=$<BOOL:${USE_OTP_UDS}>
     WIPE_SELFTEST=${WIPE_SELFTEST}
+    SECURE_BOOT=$<BOOL:${SECURE_BOOT}>
 )
+
+# Bake the trusted builder public key into the bootloader image
+if(SECURE_BOOT)
+    if(NOT EXISTS "${BOOT_PUBKEY_FILE}")
+        message(FATAL_ERROR "SECURE_BOOT=ON needs -DBOOT_PUBKEY_FILE=<path to builder.pub>")
+    endif()
+    file(READ "${BOOT_PUBKEY_FILE}" _pk)
+    string(STRIP "${_pk}" _pk)
+    string(LENGTH "${_pk}" _pk_len)
+    if(NOT _pk MATCHES "^[0-9a-fA-F]+$" OR NOT _pk_len EQUAL 64)
+        message(FATAL_ERROR "${BOOT_PUBKEY_FILE} must contain 64 hex chars (32-byte Ed25519 public key)")
+    endif()
+    string(REGEX REPLACE "([0-9a-fA-F][0-9a-fA-F])" "0x\\1," _pk_c "${_pk}")
+    file(WRITE "${CMAKE_BINARY_DIR}/generated/boot_pubkey.h"
+        "// generated from ${BOOT_PUBKEY_FILE}; do not edit\n#pragma once\n#include <stdint.h>\nstatic const uint8_t BOOT_PUBKEY[32] = {${_pk_c}};\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BOOT_PUBKEY_FILE}")
+    target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_BINARY_DIR}/generated")
+    message(STATUS "Secure boot ON, trusted key ${_pk}")
+endif()
 
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)

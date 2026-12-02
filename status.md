@@ -377,3 +377,12 @@ Attacks must target the **architecture**, not the prototype's shortcuts.
 | RDP2 set accidentally                     | Never set it                                                    |
 | Toolchain drift between machines          | Pin and record both; containerize                               |
 | Boot delay unacceptable for target domain | Length-header fallback; or scope claim to non-real-time devices |
+
+## Secure boot (software, first-stage bootloader)
+- [x] Layout: last 64 B of the 480 KB app slot (0x0807FFC0) hold an Ed25519 signature over `"SECBOOT1" || M`; measured region is now the slot minus that trailer (491,456 B). **All measurement/key values from before this change are obsolete.**
+- [x] Bootloader: measure -> verify signature (twice, non-trivial success value) with builder pubkey compiled in -> only then read UDS and derive the device key. Fail: `SECURE BOOT FAIL`, halt. Build with `make sha PUBKEY=<builder.pub>` (output in `bin/build/sha-sb`).
+- [x] `python_scripts/sign_firmware.py` signs/checks images; firmware linker region shrunk by 64 B.
+- [x] Host smoke test (`test_secureboot.py`): bootloader's own C measure()+verify vs Python signer, both hashes; unsigned / flipped byte / attacker key / copied signature / missing domain prefix all rejected.
+- [x] On-board test (SHA-256, real UDS): signed boots (`Secure boot: signature OK`), unsigned / one byte tampered / attacker-signed all print `SECURE BOOT FAIL` and halt. Attestation still MATCHES: measurement 6ee091a637d7aceb2c2c2c736f3362f2c22c789ff449330ebc6a9dcec186ff56, device key abc355a4a0115cfc6c9d93fec284127c709a40c05d246db2fed2d888ce6f6008.
+- [ ] Note: st-flash can start the app via the debug port right after flashing, skipping the bootloader. Expected at RDP 0 (debug access = full control); closed by RDP 1. Confirm with an unsigned image + power cycle.
+- [ ] Write-protect sectors 0-1 (bootloader + trusted key), then RDP 1 demo.
